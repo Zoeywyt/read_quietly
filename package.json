@@ -18,6 +18,14 @@
     "productName": "Read Quietly",
     "files": ["src/**/*", "package.json"],
     "directories": { "output": "dist" },
-    "win": { "target": ["nsis", "portable"] }
+    "win": {
+      "icon": "source/读书.ico",
+      "target": ["nsis", "portable"]
+    },
+    "nsis": {
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Read Quietly"
+    }
   }
 }
