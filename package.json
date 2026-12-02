@@ -1,0 +1,23 @@
+{
+  "name": "read-quietly",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A discreet floating window for WeRead",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check src/main.js && node --check src/preload.js && node --test",
+    "build:win": "electron-builder --win nsis portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "dev.readquietly.app",
+    "productName": "Read Quietly",
+    "files": ["src/**/*", "package.json"],
+    "directories": { "output": "dist" },
+    "win": { "target": ["nsis", "portable"] }
+  }
+}
