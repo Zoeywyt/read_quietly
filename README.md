@@ -1,6 +1,6 @@
 # Read Quietly · 微信读书悬浮阅读
 
-一个面向 Windows 大屏办公场景的桌面阅读窗口。使用微信读书官方网页扫码登录；切换到阅读页后，可让页面背景透明、文字悬浮在其他窗口上方。登录和阅读始终在同一个网页会话内完成。
+一个面向 Windows 大屏办公场景的桌面阅读窗口。首次输入微信读书 API Key 验证并查看书架；点击书籍进入微信读书网页阅读，正文页面扫码登录后可让文字悬浮在其他窗口上方。
 
 ## 功能
 
@@ -37,13 +37,25 @@ Read Quietly 可以把微信读书正文悬浮在其他应用上方，并根据�
 
 ## 使用方式
 
-1. 启动 Read Quietly，在窗口中使用微信扫码登录微信读书。
-2. 打开书架并进入一本书的阅读页。程序默认使用透明模式；点击顶部 `▣` 或按 `Ctrl+Alt+R` 可在正常网页与透明阅读模式之间切换。
+1. 启动 Read Quietly，按下文获取 `wrk-` 开头的微信读书 API Key。粘贴到首次出现的“我的微信读书书架”窗口，点击“验证并同步”。以后启动会用本机加密保存的 Key 刷新书架；也可通过托盘的“我的书架 / 设置 Key”重新输入。
+2. 在书架点击“打开阅读”，进入微信读书网页。首次阅读正文需在网页窗口用微信扫码登录。程序默认使用透明模式；点击顶部 `▣` 或按 `Ctrl+Alt+R` 可在正常网页与透明阅读模式之间切换。
 3. 将鼠标移到窗口最上方，使隐藏的控制栏完整显示。拖动控制栏空白区域可移动窗口，拖动窗口边缘或四角可调整窗口大小。
 4. 使用 `A−`、`A+` 调整字号；拖动透明度滑块进行精细调节，或使用 `◐−`、`◐+` 以 10% 为步长调节。
 5. 使用正文底部按钮或 `Ctrl+方向键` 翻页。点击划线文字可在右侧展开详情，再次点击同一划线或点击 `×` 收起。
 6. 如需操作阅读窗口后面的应用，按 `Ctrl+Alt+X` 开启鼠标穿透；再次按下该快捷键即可恢复窗口交互。
 7. 点击顶部 `×`、按 `Ctrl+Alt+Q` 或直接关闭窗口可隐藏到托盘。双击托盘图标或再次按 `Ctrl+Alt+Q` 可恢复窗口；需要彻底关闭程序时使用托盘菜单中的“退出”。
+
+## 微信读书 API Key 配置
+
+1. 打开[微信读书官方 Skill 页面](https://weread.qq.com/r/weread-skills?utm_source=chatgpt.com)，点击“登录微信读书”，扫码登录后复制页面提供的 API Key（以 `wrk-` 开头）。
+2. 首次启动桌面程序，在“我的微信读书书架”输入 Key 并点击“验证并同步”。程序调用官方 `/shelf/sync` 验证 Key，展示电子书和有声书。点击“刷新书架”手动更新；更换或撤销 Key 后可重新输入。
+3. Key 加密保存于当前 Windows 用户的应用数据目录下 `weread-key.bin`，不会写入源码或 EXE。若需清除本机保存的 Key，退出程序后删除 `%APPDATA%\read-quietly\weread-key.bin`。
+
+API Key 用于书架等官方 Agent API，阅读正文仍由微信读书网页会话提供。第一次进入正文页面请在阅读窗口扫码登录；两种授权的登录状态分别保存。官方接口说明见 [Tencent/WeChatReading](https://github.com/Tencent/WeChatReading)。
+
+## Windows EXE 下载
+
+在仓库 [Releases](https://github.com/Zoeywyt/read_quietly/releases) 下载 `Read-Quietly-*.exe` 便携版，双击运行。窗口设置、微信读书网页登录状态和加密 Key 存在当前 Windows 用户的应用数据目录，更新 EXE 不会覆盖。构建记录及短期构建附件可在 [Actions](https://github.com/Zoeywyt/read_quietly/actions) 查看。
 
 顶部控制栏从左到右依次提供：
 
@@ -77,6 +89,7 @@ npm run build:win
 ```
 
 输出在 `dist` 目录。开发检查：`npm run check`。
+仅生成便携 EXE：`npm run build:portable`。
 
 ## 操作
 
@@ -92,7 +105,7 @@ npm run build:win
 
 ## 工作方式
 
-- 始终加载 `https://weread.qq.com/`，直接使用微信读书网页本身显示书架和内容。
+- 书架入口使用官方 Agent API；阅读窗口加载 `https://weread.qq.com/`，用微信读书网页显示正文。
 - 应用启动后默认进入透明模式；透明模式同时适用于首页、书架、扫码登录页和阅读页。
 - 页面内的预加载脚本只设置 CSS 与快捷操作，不读取 Cookie、不调用章节接口，也不下载整本书。
 - 将阅读页的背景和导航装饰变透明，保留官方正文 DOM 与原有会话。站点改版时，可能需要调整 `src/preload.js` 中的 CSS 选择器。
@@ -100,8 +113,11 @@ npm run build:win
 ## 项目结构
 
 ```text
-src/main.js       窗口、托盘、全局快捷键、导航限制和本地配置
+src/main.js       窗口、托盘、全局快捷键、官方书架接口和本地加密配置
 src/preload.js    阅读页透明样式、顶部控件和翻页
+src/shelf.html    书架与 Key 输入界面
+src/shelf.js      书架列表与手动同步
+src/shelf-preload.js  书架窗口 IPC 桥接
 src/logic.js      独立的地址校验和配置范围校验
 test/logic.test.js 关键安全与配置边界检查
 ```

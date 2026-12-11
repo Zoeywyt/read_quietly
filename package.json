@@ -6,8 +6,9 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/preload.js && node --test",
-    "build:win": "electron-builder --win nsis portable --x64"
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/shelf-preload.js && node --check src/shelf.js && node --test",
+    "build:win": "electron-builder --win nsis portable --x64",
+    "build:portable": "electron-builder --win portable --x64"
   },
   "devDependencies": {
     "electron": "^39.0.0",
