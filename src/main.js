@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, shell, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, shell, nativeImage, screen, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { bounded, isTrustedPage } = require('./logic');
@@ -22,6 +22,52 @@ let tray;
 let mode = 'quiet';
 let passthrough = false;
 let settings;
+let shelfWindow;
+let apiKey = '';
+
+const GATEWAY = 'https://i.weread.qq.com/api/agent/gateway';
+const SKILL_VERSION = '1.0.6';
+function keyPath() { return path.join(app.getPath('userData'), 'weread-key.bin'); }
+function loadKey() {
+  try {
+    if (safeStorage.isEncryptionAvailable()) apiKey = safeStorage.decryptString(fs.readFileSync(keyPath()));
+  } catch { apiKey = ''; }
+}
+function saveKey(key) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('系统加密存储不可用，暂时无法保存 Key');
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(keyPath(), safeStorage.encryptString(key), { mode: 0o600 });
+  apiKey = key;
+}
+async function fetchShelf(key) {
+  const response = await fetch(GATEWAY, {
+    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ api_name: '/shelf/sync', skill_version: SKILL_VERSION }),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error(response.status === 401 || response.status === 403
+    ? 'Key 无效或授权已失效，请重新获取' : `微信读书接口返回 HTTP ${response.status}`);
+  const data = await response.json();
+  if (data.errcode !== 0) throw new Error(String(data.errmsg || `微信读书接口错误 ${data.errcode}`).slice(0, 180));
+  if (!Array.isArray(data.books) || !Array.isArray(data.albums)) throw new Error('书架响应格式发生变化，请检查官方 Skill 版本');
+  const books = data.books.map((book) => ({ title: String(book.title || ''), author: String(book.author || ''),
+    readerLink: isTrustedPage(book.readerLink) ? book.readerLink : '',
+    deepLink: isTrustedPage(book.deepLink) ? book.deepLink : '' }));
+  const albums = data.albums.map((album) => ({ title: String(album.albumInfo?.name || ''),
+    author: String(album.albumInfo?.authorName || '') }));
+  return { books, albums, hasMp: !!data.mp, upgradeInfo: data.upgrade_info ? '官方 Skill 有可用更新' : '' };
+}
+function showShelf() {
+  if (shelfWindow && !shelfWindow.isDestroyed()) { shelfWindow.show(); shelfWindow.focus(); return; }
+  shelfWindow = new BrowserWindow({ width: 720, height: 650, minWidth: 500, minHeight: 440,
+    title: 'Read Quietly · 我的书架', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'shelf-preload.js'), contextIsolation: true,
+      nodeIntegration: false, sandbox: true } });
+  shelfWindow.loadFile(path.join(__dirname, 'shelf.html'));
+  shelfWindow.on('closed', () => { shelfWindow = undefined; });
+  shelfWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  shelfWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+}
 
 function settingsPath() { return path.join(app.getPath('userData'), 'settings.json'); }
 
@@ -235,7 +281,7 @@ function createReader() {
       partition: 'persist:weread'
     }
   });
-  reader.once('ready-to-show', () => reader.show());
+  // The bookshelf is the first-run entry point; open the reader on demand.
   reader.on('close', (event) => { event.preventDefault(); reader.hide(); updateTray(); });
   reader.on('move', () => { saveSettings(); dockAnnotationWindow(); });
   reader.on('resize', () => { saveSettings(); dockAnnotationWindow(); });
@@ -261,6 +307,7 @@ function updateTray() {
   if (!tray) return;
   const visible = reader && !reader.isDestroyed() && reader.isVisible();
   tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '我的书架 / 设置 Key', click: showShelf },
     { label: visible ? '隐藏窗口  Ctrl+Alt+Q' : '显示窗口  Ctrl+Alt+Q', click: toggleVisibility },
     { label: mode === 'quiet' ? '返回正常模式  Ctrl+Alt+R' : '进入透明模式  Ctrl+Alt+R', click: () => setMode(mode === 'quiet' ? 'normal' : 'quiet') },
     { label: '鼠标穿透  Ctrl+Alt+X', enabled: mode === 'quiet', type: 'checkbox', checked: passthrough, click: () => setPassthrough(!passthrough) },
@@ -295,6 +342,26 @@ function registerShortcuts() {
 app.whenReady().then(() => {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   settings = loadSettings();
+  loadKey();
+  ipcMain.handle('shelf:has-key', (event) => event.sender === shelfWindow?.webContents && !!apiKey);
+  ipcMain.handle('shelf:load', async (event, submitted) => {
+    if (event.sender !== shelfWindow?.webContents) return { error: '无效请求' };
+    const key = submitted === undefined ? apiKey : String(submitted || '').trim();
+    if (!/^wrk-[A-Za-z0-9_-]{12,}$/.test(key)) return { error: '请输入 wrk- 开头的微信读书 API Key' };
+    try {
+      const shelf = await fetchShelf(key);
+      if (submitted !== undefined) saveKey(key);
+      return { shelf };
+    } catch (error) { return { error: error.name === 'TimeoutError' ? '连接超时，请检查网络' : error.message }; }
+  });
+  ipcMain.handle('shelf:open', (event, url) => {
+    if (event.sender !== shelfWindow?.webContents || !isTrustedPage(url)) return false;
+    navigate(url); reader.show(); reader.focus(); shelfWindow.hide(); return true;
+  });
+  ipcMain.handle('shelf:reader', (event) => {
+    if (event.sender !== shelfWindow?.webContents) return;
+    reader.show(); reader.focus(); shelfWindow.hide();
+  });
   ipcMain.handle('reader:command', (event, action, value) => {
     if (!reader || event.sender !== reader.webContents) return;
     switch (action) {
@@ -333,6 +400,7 @@ app.whenReady().then(() => {
     if (reader && event.sender === reader.webContents) showAnnotation(text);
   });
   createReader();
+  showShelf();
   tray = new Tray(trayIcon());
   tray.setToolTip('Read Quietly');
   tray.on('double-click', toggleVisibility);

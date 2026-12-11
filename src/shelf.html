@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Read Quietly · 我的书架</title><style>
+:root{font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;color:#26362d;background:#f4f5ee}
+*{box-sizing:border-box}body{margin:0;padding:32px 36px}h1{font-size:28px;margin:0 0 6px}p{color:#66756b;margin:0 0 22px}
+.row{display:flex;gap:10px;align-items:center;margin:14px 0}input{flex:1;min-width:0;padding:12px;border:1px solid #b9cabd;border-radius:10px;font:inherit;background:white}
+button{cursor:pointer;border:0;border-radius:10px;padding:11px 16px;background:#356f54;color:white;font:inherit}
+button:disabled{opacity:.5;cursor:wait}button.secondary{background:#e4ebe5;color:#24523b}
+a{color:#246c4e}#status{min-height:26px;color:#9b4934}#summary{font-weight:600;color:#356f54;margin:14px 0}
+#books{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;padding-bottom:24px}
+.book{background:white;border:1px solid #e0e8dd;border-radius:14px;padding:15px;min-height:92px}
+.book strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.book small{display:block;color:#78867b;margin:3px 0 11px}
+.book button{font-size:13px;padding:6px 10px}.muted{color:#738478;font-size:13px}
+</style></head><body>
+<h1>我的微信读书书架</h1><p>用 API Key 同步书架，点击书籍进入悬浮阅读。阅读正文仍在微信读书网页中登录。</p>
+<label for="key">微信读书 API Key</label>
+<div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="wrk-…"><button id="save">验证并同步</button></div>
+<div class="row"><button class="secondary" id="refresh">刷新书架</button><button class="secondary" id="reader">打开阅读窗口</button></div>
+<p class="muted">在 <a href="https://weread.qq.com/r/weread-skills" id="get-key">微信读书官方页面</a> 登录并复制 Key。Key 经验证后加密保存在本机。</p>
+<div id="status" role="status"></div><div id="summary"></div><div id="books"></div>
+<script src="shelf.js"></script></body></html>
